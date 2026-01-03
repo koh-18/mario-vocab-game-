@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Mario Vocab – With Sound</title>
+<style>
+body { margin:0; background:black; overflow:hidden; font-family:Arial; }
+canvas { display:block; margin:auto; background:#87CEEB; border:3px solid black; }
+#startScreen, #quizBox, #gameOverBox, #winBox {
+    position:absolute; width:100%; text-align:center;
+    top:25%; color:white; font-size:34px;
+    text-shadow:2px 2px 3px black;
+}
+button { padding:12px 25px; font-size:22px; cursor:pointer; margin-top:15px; }
+#quizOptions button { font-size:18px; margin:8px; }
+#hud { position:absolute; left:20px; top:10px; color:white; font-size:22px; }
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+    <h1>🍄 MARIO VOCAB GAME</h1>
+    <p>⬅ ➡ Move | ⬆ Jump</p>
+    <button onclick="startGame()">START</button>
+</div>
+
+<canvas id="game" width="1200" height="600"></canvas>
+<div id="hud">Score: 0 | Words: 0 | Coins: 0 | ❤️❤️❤️</div>
+
+<div id="quizBox" style="display:none;">
+    <div id="quizWord"></div><div id="quizOptions"></div>
+</div>
+
+<div id="gameOverBox" style="display:none;">
+    💀 GAME OVER 💀<br><button onclick="restart()">PLAY AGAIN</button>
+</div>
+
+<div id="winBox" style="display:none;">
+    🎉 YOU WIN 🎉<br><div id="finalScore"></div>
+    <button onclick="restart()">PLAY AGAIN</button>
+</div>
+
+<!-- 内嵌音乐/音效 -->
+<audio id="bgm" loop></audio>
+<audio id="coinSound"></audio>
+<audio id="correctSound"></audio>
+<audio id="wrongSound"></audio>
+
+<script>
+// 音频 Element
+const bgm = document.getElementById("bgm");
+const coinSound = document.getElementById("coinSound");
+const correctSound = document.getElementById("correctSound");
+const wrongSound = document.getElementById("wrongSound");
+
+// 🎶 示例 Base64 音频
+bgm.src = "data:audio/mp3;base64,//uQxAAAAAAAAAAAAAAAAAAAA..."; 
+coinSound.src = "data:audio/wav;base64,UklGRiQAAABXQVZF..."; 
+correctSound.src = "data:audio/wav;base64,UklGRiQAAABXQVZF..."; 
+wrongSound.src = "data:audio/wav;base64,UklGRiQAAABXQVZF..."; 
+
+// …（以下是游戏逻辑，和前面提供的完整代码一样）
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const WORLD_WIDTH = 3000;
+let camX = 0;
+let player={x:100,y:450,w:40,h:40,dx:0,dy:0,onGround:false};
+const gravity=0.6;
+const platforms=[{x:0,y:500,w:3000,h:40},{x:400,y:430,w:200,h:20},{x:900,y:400,w:200,h:20},{x:1400,y:370,w:200,h:20},{x:1900,y:420,w:200,h:20},{x:2400,y:390,w:200,h:20}];
+const finish={x:2850,y:460,w:80,h:80};
+const wordBank=[{w:"volume",m:"how much data we have"},{w:"velocity",m:"speed data is accumulated"},{w:"variety",m:"different formats from different sources"},{w:"variability",m:"inconsistent data"},{w:"veracity",m:"trust in the data"},{w:"value",m:"improve business performance"}];
+let words=[],coins=[];
+let score=0,collected=0,lives=3,coinCount=0;
+let started=false,paused=false,over=false;
+let keys={};
+document.addEventListener("keydown",e=>keys[e.code]=true);
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+function spawnWords(){
+    for(let i=0;i<6;i++){
+        let pick=wordBank[i];
+        words.push({x:400+i*400,y:350,w:100,h:40,word:pick.w,meaning:pick.m,collected:false});
+    }
+}
+function spawnCoins(){
+    for(let i=0;i<12;i++){
+        coins.push({x:300+i*230,y:320-(i%3)*40,r:12,collected:false,flash:0});
+    }
+}
+spawnWords();spawnCoins();
+
+function startGame(){
+    document.getElementById("startScreen").style.display="none";
+    started=true;
+    bgm.volume=0.4; bgm.play().catch(()=>{});
+    loop();
+}
+function restart(){location.reload();}
+function showQuiz(w){
+    paused=true; currentWord=w;
+    document.getElementById("quizBox").style.display="block";
+    document.getElementById("quizWord").innerHTML =`Meaning of <b>${w.word}</b>?`;
+    let options=[w.meaning];
+    while(options.length<3){
+        let pick=wordBank[Math.floor(Math.random()*wordBank.length)].m;
+        if(!options.includes(pick)) options.push(pick);
+    }
+    options.sort(()=>Math.random()-0.5);
+    let box=document.getElementById("quizOptions");box.innerHTML="";
+    options.forEach(o=>{let btn=document.createElement("button");btn.innerText=o;btn.onclick=()=>selectAnswer(o);box.appendChild(btn);});
+}
+
+let currentWord=null;
+function selectAnswer(ans){
+    if(ans===currentWord.meaning){score+=10;correctSound.currentTime=0;correctSound.play();}
+    else{lives--;wrongSound.currentTime=0;wrongSound.play();}
+    collected++;
+    document.getElementById("quizBox").style.display="none";paused=false;
+    if(lives<=0) endGame();
+}
+
+function endGame(){
+    over=true;bgm.pause();document.getElementById("gameOverBox").style.display="block";
+}
+
+function winGame(){
+    over=true;bgm.pause();
+    document.getElementById("finalScore").innerHTML =
+       `Final Score: ${score} <br>
+        Words Collected: ${collected}/${words.length} <br>
+        Coins Collected: ${coinCount} <br>
+        Lives Left: ${lives}`;
+    document.getElementById("winBox").style.display="block";
+}
+
+function loop(){
+    if(!started||over)return;
+    requestAnimationFrame(loop);
+    if(paused)return;
+    player.dx=0;
+    if(keys["ArrowRight"])player.dx=6;
+    if(keys["ArrowLeft"])player.dx=-6;
+    if(keys["ArrowUp"]&&player.onGround){player.dy=-12;player.onGround=false;}
+    player.dy+=gravity;player.x+=player.dx;player.y+=player.dy;player.onGround=false;
+    platforms.forEach(p=>{if(player.x<p.x+p.w&&player.x+player.w>p.x&&player.y+player.h<=p.y+10&&player.y+player.h+player.dy>=p.y){player.y=p.y-player.h;player.dy=0;player.onGround=true;}});
+    camX=Math.max(0,Math.min(player.x-canvas.width/2,WORLD_WIDTH-canvas.width));
+    if(player.y>600){lives--;player.x=100;player.y=450;if(lives<=0)endGame();}
+    words.forEach(w=>{if(!w.collected&&player.x<w.x+w.w&&player.x+player.w>w.x&&player.y<w.y+w.h&&player.y+player.h>w.y){w.collected=true;showQuiz(w);}});
+    coins.forEach(c=>{if(!c.collected&&Math.abs(player.x-c.x)<30&&Math.abs(player.y-c.y)<30){c.collected=true;score+=5;coinCount++;coinSound.currentTime=0;coinSound.play();}});
+    if(collected>=words.length&&player.x<finish.x+finish.w&&player.x+player.w>finish.x&&player.y<finish.y+finish.h&&player.y+player.h>finish.y){winGame();}
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle="#87CEEB";ctx.fillRect(0,0,canvas.width,canvas.height);
+    platforms.forEach(p=>{ctx.fillStyle="green";ctx.fillRect(p.x-camX,p.y,p.w,p.h);});
+    ctx.fillStyle="yellow";ctx.font="22px Arial";words.forEach(w=>{if(!w.collected)ctx.fillText(w.word,w.x-camX,w.y);});
+    coins.forEach(c=>{if(!c.collected){c.flash+=0.1;ctx.fillStyle=c.flash%1<0.5?"gold":"#FFD700";ctx.beginPath();ctx.arc(c.x-camX,c.y,c.r,0,Math.PI*2);ctx.fill();}});
+    ctx.fillStyle="white";ctx.fillRect(finish.x-camX,finish.y,finish.w,finish.h);ctx.fillStyle="black";ctx.fillText("FINISH",finish.x-camX-10,finish.y-10);
+    ctx.fillStyle="red";ctx.fillRect(player.x-camX,player.y,player.w,player.h);
+    document.getElementById("hud").innerText =
+        `Score: ${score} | Words: ${collected}/${words.length} | Coins: ${coinCount} | ${"❤️".repeat(lives)}`;
+}
+</script>
+
+</body>
+</html>
